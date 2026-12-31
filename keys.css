@@ -341,7 +341,47 @@ input[type="number"]:disabled {
 }
 
 .manage-panel #keysCountLabel {
+  margin-bottom: 0;
+}
+
+.manage-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 10px;
+}
+
+.manage-bulk-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.data-table th.col-check,
+.data-table td.col-check {
+  width: 34px;
+  padding-left: 10px;
+  padding-right: 0;
+  text-align: center;
+}
+
+.key-select-checkbox,
+#selectAllKeysCheckbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.key-select-checkbox:disabled,
+#selectAllKeysCheckbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 /* 對話框 */

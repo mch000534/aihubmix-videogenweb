@@ -204,6 +204,7 @@
           <button type="button" id="copyAllKeysBtn" class="btn btn-secondary btn-sm" disabled>複製全部 Key</button>
           <button type="button" id="exportCsvBtn" class="btn btn-secondary btn-sm" disabled>匯出 CSV</button>
           <button type="button" id="exportJsonBtn" class="btn btn-secondary btn-sm" disabled>匯出 JSON</button>
+          <button type="button" id="exportXlsxBtn" class="btn btn-secondary btn-sm" disabled>匯出 XLSX</button>
           <button type="button" id="retryFailedBtn" class="btn btn-secondary btn-sm hidden">重試失敗項目</button>
         </div>
 
@@ -241,11 +242,20 @@
             <button type="button" id="refreshKeysBtn" class="btn btn-secondary btn-sm">重新整理</button>
           </div>
         </div>
-        <p id="keysCountLabel" class="muted-text">未連線</p>
+        <div class="manage-status-row">
+          <p id="keysCountLabel" class="muted-text">未連線</p>
+          <div class="manage-bulk-actions">
+            <span id="selectedCountLabel" class="muted-text">已選 0 個</span>
+            <button type="button" id="exportKeysXlsxBtn" class="btn btn-secondary btn-sm" disabled>匯出全部 XLSX（0）</button>
+            <button type="button" id="batchDeleteBtn" class="btn btn-outline-danger btn-sm" disabled>批量刪除</button>
+            <button type="button" id="clearSelectionBtn" class="btn btn-secondary btn-sm hidden">取消選取</button>
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="data-table manage-table">
             <thead>
               <tr>
+                <th class="col-check"><input type="checkbox" id="selectAllKeysCheckbox" aria-label="全選目前清單的 Key" disabled /></th>
                 <th>名稱</th>
                 <th>Key</th>
                 <th>狀態</th>

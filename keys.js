@@ -19,6 +19,8 @@
     keys: [],
     editingKey: null,
     reveal: new Set(),
+    selected: new Set(),
+    batchDeleting: false,
     batch: {
       running: false,
       abort: false,
@@ -62,6 +64,7 @@
     copyAllKeysBtn: document.getElementById("copyAllKeysBtn"),
     exportCsvBtn: document.getElementById("exportCsvBtn"),
     exportJsonBtn: document.getElementById("exportJsonBtn"),
+    exportXlsxBtn: document.getElementById("exportXlsxBtn"),
     retryFailedBtn: document.getElementById("retryFailedBtn"),
     batchResultWrap: document.getElementById("batchResultWrap"),
     batchResultBody: document.getElementById("batchResultBody"),
@@ -71,6 +74,11 @@
     refreshKeysBtn: document.getElementById("refreshKeysBtn"),
     keysCountLabel: document.getElementById("keysCountLabel"),
     keysTableBody: document.getElementById("keysTableBody"),
+    selectAllKeysCheckbox: document.getElementById("selectAllKeysCheckbox"),
+    selectedCountLabel: document.getElementById("selectedCountLabel"),
+    batchDeleteBtn: document.getElementById("batchDeleteBtn"),
+    clearSelectionBtn: document.getElementById("clearSelectionBtn"),
+    exportKeysXlsxBtn: document.getElementById("exportKeysXlsxBtn"),
 
     editDialog: document.getElementById("editDialog"),
     editForm: document.getElementById("editForm"),
@@ -698,6 +706,7 @@
     el.copyAllKeysBtn.disabled = success.filter((item) => item.fullKey).length === 0;
     el.exportCsvBtn.disabled = success.length === 0;
     el.exportJsonBtn.disabled = success.length === 0;
+    el.exportXlsxBtn.disabled = success.length === 0;
     el.retryFailedBtn.classList.toggle("hidden", running || failed.length === 0);
 
     el.batchResultEmpty.classList.toggle("hidden", items.length > 0);
@@ -847,6 +856,222 @@
     showStatus(`已匯出 JSON（${items.length} 個 Key），請妥善保存檔案。`, "success");
   }
 
+  // ---------- 迷你 XLSX 產生器（無外部依賴） ----------
+
+  const CRC32_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZip(files) {
+    const encoder = new TextEncoder();
+    const now = new Date();
+    const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
+    const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const file of files) {
+      const nameBytes = encoder.encode(file.name);
+      const data = typeof file.data === "string" ? encoder.encode(file.data) : file.data;
+      const crc = crc32(data);
+
+      const localHead = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(localHead.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      localHead.set(nameBytes, 30);
+      localParts.push(localHead, data);
+
+      const centralHead = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(centralHead.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      centralHead.set(nameBytes, 46);
+      centralParts.push(centralHead);
+
+      offset += localHead.length + data.length;
+    }
+
+    const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, end], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+  }
+
+  function xmlEscape(value) {
+    return String(value)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&apos;");
+  }
+
+  function columnLetter(index) {
+    let n = index + 1;
+    let out = "";
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      out = String.fromCharCode(65 + rem) + out;
+      n = Math.floor((n - 1) / 26);
+    }
+    return out;
+  }
+
+  function buildSheetXml(headers, rows, colWidths) {
+    const cols = (colWidths || [])
+      .map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`)
+      .join("");
+    const xmlRows = [];
+    const allRows = [headers, ...rows];
+    for (let r = 0; r < allRows.length; r++) {
+      const cells = [];
+      const row = allRows[r];
+      for (let c = 0; c < row.length; c++) {
+        const ref = `${columnLetter(c)}${r + 1}`;
+        const value = row[c];
+        const style = r === 0 ? ' s="1"' : "";
+        if (typeof value === "number" && Number.isFinite(value)) {
+          cells.push(`<c r="${ref}"${style}><v>${value}</v></c>`);
+        } else if (value === null || value === undefined || value === "") {
+          cells.push(`<c r="${ref}"${style}/>`);
+        } else {
+          cells.push(`<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`);
+        }
+      }
+      xmlRows.push(`<row r="${r + 1}">${cells.join("")}</row>`);
+    }
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${xmlRows.join("")}</sheetData></worksheet>`;
+  }
+
+  function buildXlsxBlob(sheetName, headers, rows, colWidths) {
+    const files = [
+      {
+        name: "[Content_Types].xml",
+        data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+      },
+      {
+        name: "_rels/.rels",
+        data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      },
+      {
+        name: "xl/workbook.xml",
+        data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEscape(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+      },
+      {
+        name: "xl/styles.xml",
+        data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      },
+      { name: "xl/worksheets/sheet1.xml", data: buildSheetXml(headers, rows, colWidths) },
+    ];
+    return buildZip(files);
+  }
+
+  function onExportXlsxClick() {
+    const items = state.batch.items.filter((item) => item.status === "success");
+    if (items.length === 0) return;
+    const headers = ["名稱", "Key", "Key ID", "額度上限", "到期時間", "建立時間（本機）"];
+    const rows = items.map((item) => [
+      item.name,
+      item.fullKey || item.maskedKey || "",
+      item.id ?? "",
+      item.params.unlimited ? "無上限" : item.params.quotaUsd,
+      item.params.expiredTime <= 0 ? "永不過期" : formatUnixTime(item.params.expiredTime),
+      item.createdAt ? formatDateTimeMs(item.createdAt) : "",
+    ]);
+    downloadBlob(`aihubmix-keys-${timestampForFile()}.xlsx`, buildXlsxBlob("API Keys", headers, rows, [24, 44, 10, 14, 20, 20]));
+    showStatus(`已匯出 XLSX（${items.length} 個 Key），請妥善保存檔案。`, "success");
+  }
+
+  function onExportKeysXlsxClick() {
+    const selectedKeys = state.keys.filter((key) => state.selected.has(key.id));
+    const keys = selectedKeys.length > 0 ? selectedKeys : state.keys;
+    if (keys.length === 0) return;
+
+    const headers = ["名稱", "Key ID", "Key（掩碼）", "狀態", "剩餘額度（USD）", "已用額度（USD）", "到期時間", "建立時間", "限定模型", "IP 白名單"];
+    const rows = keys.map((key) => {
+      const unlimited = key.unlimited_quota || key.remain_quota < 0;
+      return [
+        key.name || "（未命名）",
+        key.id,
+        key.key || "",
+        key.status === TOKEN_STATUS_ENABLED ? "啟用" : "停用",
+        unlimited ? "無上限" : Math.round((key.remain_quota / QUOTA_PER_USD) * 1e6) / 1e6,
+        Math.round((key.used_quota / QUOTA_PER_USD) * 1e6) / 1e6,
+        key.expired_time <= 0 ? "永不過期" : formatUnixTime(key.expired_time),
+        key.created_time > 0 ? formatUnixTime(key.created_time) : "",
+        key.models || "",
+        key.subnet || "",
+      ];
+    });
+    const suffix = selectedKeys.length > 0 ? "selected" : "all";
+    downloadBlob(
+      `aihubmix-key-list-${suffix}-${timestampForFile()}.xlsx`,
+      buildXlsxBlob("API Keys", headers, rows, [22, 10, 26, 8, 16, 16, 20, 20, 24, 20])
+    );
+    showStatus(`已匯出 XLSX：${keys.length} 個 Key（${selectedKeys.length > 0 ? "已選取" : "全部清單"}）。`, "success");
+  }
+
   // ---------- 現有 Key 管理 ----------
 
   async function loadKeys(keyword = "") {
@@ -891,6 +1116,10 @@
 
   function renderKeysTable(keyword = "") {
     const kw = String(keyword || "").trim();
+    const visibleIds = new Set(state.keys.map((key) => key.id));
+    for (const id of [...state.selected]) {
+      if (!visibleIds.has(id)) state.selected.delete(id);
+    }
     el.keysTableBody.replaceChildren();
 
     if (!state.connected) {
@@ -908,19 +1137,63 @@
         "empty-cell",
         state.connected ? (kw ? "找不到符合的 Key。" : "尚未建立任何 Key。") : "請先輸入 Access Token 並按「驗證並載入」。"
       );
-      td.colSpan = 7;
+      td.colSpan = 8;
       tr.appendChild(td);
       el.keysTableBody.appendChild(tr);
+      updateSelectionUi();
       return;
     }
 
     for (const key of state.keys) {
       el.keysTableBody.appendChild(buildKeyRow(key));
     }
+    updateSelectionUi();
+  }
+
+  function updateSelectionUi() {
+    const total = state.keys.length;
+    const selectedCount = state.keys.filter((key) => state.selected.has(key.id)).length;
+    const busy = state.batchDeleting;
+
+    el.selectedCountLabel.textContent = `已選 ${selectedCount} 個`;
+    el.batchDeleteBtn.disabled = selectedCount === 0 || busy || !state.connected;
+    el.batchDeleteBtn.textContent = busy ? "刪除中…" : "批量刪除";
+    el.clearSelectionBtn.classList.toggle("hidden", selectedCount === 0 || busy);
+
+    el.selectAllKeysCheckbox.disabled = total === 0 || busy || !state.connected;
+    el.selectAllKeysCheckbox.checked = total > 0 && selectedCount === total;
+    el.selectAllKeysCheckbox.indeterminate = selectedCount > 0 && selectedCount < total;
+
+    el.exportKeysXlsxBtn.disabled = total === 0 || busy || !state.connected;
+    el.exportKeysXlsxBtn.textContent =
+      selectedCount > 0 ? `匯出所選 XLSX（${selectedCount}）` : `匯出全部 XLSX（${total}）`;
+
+    el.keysTableBody.querySelectorAll(".key-select-checkbox").forEach((checkbox) => {
+      checkbox.disabled = busy;
+      const id = toInt(checkbox.dataset.id, 0);
+      checkbox.checked = state.selected.has(id);
+    });
   }
 
   function buildKeyRow(key) {
     const tr = document.createElement("tr");
+
+    // 選取框
+    const checkTd = document.createElement("td");
+    checkTd.className = "col-check";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "key-select-checkbox";
+    checkbox.dataset.id = String(key.id);
+    checkbox.checked = state.selected.has(key.id);
+    checkbox.setAttribute("aria-label", `選取 Key ${key.name || key.id}`);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) state.selected.add(key.id);
+      else state.selected.delete(key.id);
+      updateSelectionUi();
+    });
+    checkTd.appendChild(checkbox);
+    tr.appendChild(checkTd);
 
     // 名稱
     const nameTd = document.createElement("td");
@@ -1022,6 +1295,7 @@
     btn.disabled = true;
     try {
       await apiRequest(`/api/token/${encodeURIComponent(key.id)}`, { method: "DELETE" });
+      state.selected.delete(key.id);
       showStatus(`已刪除 Key「${key.name || key.id}」。`, "success");
       state.reveal.clear();
       await refreshDataSilently();
@@ -1029,6 +1303,75 @@
       showStatus(`刪除失敗：${err.message}`, "error");
       btn.disabled = false;
     }
+  }
+
+  function onSelectAllChange() {
+    const checked = el.selectAllKeysCheckbox.checked;
+    state.keys.forEach((key) => {
+      if (checked) state.selected.add(key.id);
+      else state.selected.delete(key.id);
+    });
+    updateSelectionUi();
+  }
+
+  function onClearSelectionClick() {
+    state.selected.clear();
+    updateSelectionUi();
+  }
+
+  async function onBatchDeleteClick() {
+    if (state.batchDeleting) return;
+    const keys = state.keys.filter((key) => state.selected.has(key.id));
+    if (keys.length === 0) return;
+
+    const previewLines = keys.slice(0, 12).map((key) => `・${key.name || "（未命名）"}（ID ${key.id}）`);
+    if (keys.length > 12) previewLines.push(`… 以及其他 ${keys.length - 12} 個`);
+    const ok = await openConfirm({
+      title: "批量刪除 API Key",
+      message: `確定要刪除以下 ${keys.length} 個 API Key？\n\n${previewLines.join("\n")}\n\n刪除後無法復原，使用這些 Key 的應用會立即失效。`,
+      confirmLabel: `刪除 ${keys.length} 個`,
+      danger: true,
+    });
+    if (!ok) return;
+
+    state.batchDeleting = true;
+    updateSelectionUi();
+    const failed = [];
+    let succeeded = 0;
+    let cursor = 0;
+    const worker = async () => {
+      while (true) {
+        const idx = cursor;
+        cursor += 1;
+        if (idx >= keys.length) return;
+        const key = keys[idx];
+        try {
+          await apiRequest(`/api/token/${encodeURIComponent(key.id)}`, { method: "DELETE" });
+          succeeded += 1;
+          state.selected.delete(key.id);
+        } catch (err) {
+          failed.push({ key, message: err.message });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(2, keys.length) }, () => worker()));
+    state.batchDeleting = false;
+
+    if (failed.length > 0) {
+      const detail = failed
+        .slice(0, 3)
+        .map((item) => `${item.key.name || item.key.id}：${item.message}`)
+        .join("；");
+      showStatus(
+        `批量刪除：成功 ${succeeded} 個、失敗 ${failed.length} 個（${detail}${failed.length > 3 ? "…" : ""}）。失敗項目已保留選取，可再按「批量刪除」重試。`,
+        "warning"
+      );
+    } else {
+      showStatus(`已刪除 ${succeeded} 個 Key。`, "success");
+    }
+
+    await refreshDataSilently();
+    updateSelectionUi();
   }
 
   // ---------- 編輯 Key ----------
@@ -1231,9 +1574,14 @@
     el.copyAllKeysBtn.addEventListener("click", onCopyAllKeysClick);
     el.exportCsvBtn.addEventListener("click", onExportCsvClick);
     el.exportJsonBtn.addEventListener("click", onExportJsonClick);
+    el.exportXlsxBtn.addEventListener("click", onExportXlsxClick);
 
     // 管理清單
     el.refreshKeysBtn.addEventListener("click", reloadManagement);
+    el.selectAllKeysCheckbox.addEventListener("change", onSelectAllChange);
+    el.batchDeleteBtn.addEventListener("click", onBatchDeleteClick);
+    el.clearSelectionBtn.addEventListener("click", onClearSelectionClick);
+    el.exportKeysXlsxBtn.addEventListener("click", onExportKeysXlsxClick);
     let searchTimer = 0;
     el.keySearchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
