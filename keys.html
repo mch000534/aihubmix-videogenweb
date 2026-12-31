@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIHubMix 開發者工具 — 批量 API Key 管理</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="keys.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部標題與系統訪問令牌設定列 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>AIHubMix 開發者工具</h1>
+          <p class="subtitle">批量建立 API Key、設定每個 Key 的額度上限與到期日，並管理現有 Key</p>
+        </div>
+      </div>
+
+      <div class="api-bar">
+        <div class="api-input-group">
+          <label for="accessTokenInput" class="sr-only">系統訪問令牌（Access Token）</label>
+          <input
+            type="password"
+            id="accessTokenInput"
+            placeholder="貼上系統訪問令牌（Access Token）"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="toggleTokenBtn" class="icon-btn" title="顯示或隱藏令牌" aria-label="顯示或隱藏令牌">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+
+        <label class="remember-toggle" title="勾選後會將令牌儲存在此瀏覽器的 localStorage 中">
+          <input type="checkbox" id="rememberTokenCheckbox" checked />
+          <span>記住令牌</span>
+        </label>
+
+        <button type="button" id="connectBtn" class="btn btn-secondary">驗證並載入</button>
+        <a class="tool-link" href="index.html">← 生成工作室</a>
+      </div>
+    </header>
+
+    <!-- 狀態提示條 -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- 帳戶摘要 -->
+    <div id="accountBar" class="account-bar hidden">
+      <span class="account-chip">帳戶 <strong id="accountWho">—</strong></span>
+      <span class="account-chip">餘額 <strong id="accountBalance">—</strong></span>
+      <span class="account-chip">已用 <strong id="accountUsed">—</strong></span>
+      <span class="account-chip">現有 Key <strong id="accountKeys">—</strong></span>
+    </div>
+
+    <main class="dev-workspace">
+      <!-- 左側：批量建立設定 -->
+      <section class="panel dev-form" id="createPanel" aria-label="批量建立 API Key">
+        <div class="panel-title-row">
+          <h2>批量建立 API Key</h2>
+          <span class="badge">一次最多 100 個</span>
+        </div>
+
+        <div class="field-group">
+          <div class="field-header">
+            <label for="batchNameTemplate">命名範本</label>
+          </div>
+          <input
+            type="text"
+            id="batchNameTemplate"
+            value="dev-key-{n}"
+            placeholder="例如 dev-key-{n}"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p class="hint-text"><code>{n}</code> 會替換成序號，<code>{date}</code> 會替換成今日日期（YYYYMMDD）。</p>
+        </div>
+
+        <div class="form-grid form-grid-3">
+          <div class="form-item">
+            <label for="batchStart">起始序號</label>
+            <input type="number" id="batchStart" value="1" min="0" step="1" />
+          </div>
+          <div class="form-item">
+            <label for="batchCount">數量</label>
+            <input type="number" id="batchCount" value="10" min="1" max="100" step="1" />
+          </div>
+          <div class="form-item">
+            <label for="batchPad">序號補零</label>
+            <select id="batchPad">
+              <option value="0" selected>不補零</option>
+              <option value="2">2 位（01）</option>
+              <option value="3">3 位（001）</option>
+              <option value="4">4 位（0001）</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="batchNamePreview" class="batch-preview"></div>
+
+        <div class="field-group spaced">
+          <div class="field-header">
+            <label>每個 Key 的額度上限</label>
+          </div>
+          <div class="seg-row">
+            <label class="radio-pill">
+              <input type="radio" name="batchQuotaMode" id="batchQuotaLimited" value="limited" checked />
+              <span>有限額度</span>
+            </label>
+            <label class="radio-pill">
+              <input type="radio" name="batchQuotaMode" id="batchQuotaUnlimited" value="unlimited" />
+              <span>無上限</span>
+            </label>
+          </div>
+          <div class="amount-input">
+            <span class="unit">US$</span>
+            <input type="number" id="batchQuotaUsd" value="5" min="0.01" step="0.01" aria-label="每個 Key 的額度上限（美元）" />
+            <span class="muted-text">／每個 Key</span>
+          </div>
+          <p class="hint-text">額度上限＝該 Key 最多可消耗的金額；建立時不會從帳戶餘額預扣。</p>
+        </div>
+
+        <div class="field-group">
+          <div class="field-header">
+            <label>到期時間</label>
+          </div>
+          <div class="seg-row">
+            <label class="radio-pill">
+              <input type="radio" name="batchExpireMode" id="batchExpireNever" value="never" checked />
+              <span>永不過期</span>
+            </label>
+            <label class="radio-pill">
+              <input type="radio" name="batchExpireMode" id="batchExpireDays" value="days" />
+              <span>N 日後到期</span>
+            </label>
+          </div>
+          <div class="amount-input">
+            <input type="number" id="batchExpireDaysInput" value="30" min="1" max="3650" step="1" disabled aria-label="有效天數" />
+            <span class="unit">日後到期（由建立一刻起計）</span>
+          </div>
+        </div>
+
+        <details class="advanced-box">
+          <summary>進階選項（模型限制、IP 白名單）</summary>
+          <div class="field-group advanced-body">
+            <div class="field-header">
+              <label for="batchModels">限定可用模型（選填）</label>
+            </div>
+            <input
+              type="text"
+              id="batchModels"
+              placeholder="逗號分隔，例如 gpt-4o,claude-sonnet-4-5；留空＝不限"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="field-group">
+            <div class="field-header">
+              <label for="batchSubnet">IP 白名單（選填）</label>
+            </div>
+            <input
+              type="text"
+              id="batchSubnet"
+              placeholder="逗號分隔 IP／CIDR，例如 203.0.113.5,10.0.0.0/8；留空＝不限"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+        </details>
+
+        <div id="batchSummary" class="batch-summary"></div>
+
+        <div class="action-row">
+          <button type="button" id="createBatchBtn" class="btn btn-primary">批量建立 API Key</button>
+          <button type="button" id="stopBatchBtn" class="btn btn-outline-danger hidden">停止建立</button>
+        </div>
+      </section>
+
+      <!-- 右側：建立結果 -->
+      <section class="panel" id="resultPanel" aria-label="建立結果">
+        <div class="panel-title-row">
+          <h2>建立結果</h2>
+          <span id="batchStats" class="muted-text">尚未建立</span>
+        </div>
+
+        <p class="result-note">
+          完整 API Key 只會在建立成功時由伺服器回傳一次，離開或重新載入頁面後無法再取得，請即時複製或匯出保存。
+        </p>
+
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        </div>
+
+        <div class="result-toolbar">
+          <button type="button" id="copyAllKeysBtn" class="btn btn-secondary btn-sm" disabled>複製全部 Key</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-secondary btn-sm" disabled>匯出 CSV</button>
+          <button type="button" id="exportJsonBtn" class="btn btn-secondary btn-sm" disabled>匯出 JSON</button>
+          <button type="button" id="retryFailedBtn" class="btn btn-secondary btn-sm hidden">重試失敗項目</button>
+        </div>
+
+        <div id="batchResultWrap" class="table-wrap hidden">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>名稱</th>
+                <th>Key（完整只在建立時顯示）</th>
+                <th>額度上限</th>
+                <th>到期</th>
+                <th>狀態</th>
+              </tr>
+            </thead>
+            <tbody id="batchResultBody"></tbody>
+          </table>
+        </div>
+        <p id="batchResultEmpty" class="muted-text">尚未建立任何 Key。填好左邊設定後按「批量建立 API Key」。</p>
+      </section>
+
+      <!-- 下方：現有 Key 管理 -->
+      <section class="panel manage-panel" id="managePanel" aria-label="現有 Key 管理">
+        <div class="panel-title-row">
+          <h2>現有 Key 管理</h2>
+          <div class="manage-controls">
+            <input
+              type="text"
+              id="keySearchInput"
+              class="search-input"
+              placeholder="搜尋 Key 名稱（按關鍵字）"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" id="refreshKeysBtn" class="btn btn-secondary btn-sm">重新整理</button>
+          </div>
+        </div>
+        <p id="keysCountLabel" class="muted-text">未連線</p>
+        <div class="table-wrap">
+          <table class="data-table manage-table">
+            <thead>
+              <tr>
+                <th>名稱</th>
+                <th>Key</th>
+                <th>狀態</th>
+                <th>額度（剩餘／已用）</th>
+                <th>到期</th>
+                <th>建立時間</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="keysTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <p class="privacy-note">
+      系統訪問令牌只會儲存在你的瀏覽器本機，所有請求由瀏覽器直接發送至 <code>https://aihubmix.com</code>，不會經過任何第三方伺服器。
+      你可以到 <a href="https://aihubmix.com/setting" target="_blank" rel="noopener noreferrer">aihubmix.com/setting</a> 的「生成系統訪問令牌」取得令牌；完整 API Key 只會在建立成功時顯示一次，重新載入頁面後即無法再取回。
+    </p>
+  </div>
+
+  <!-- 編輯 Key 對話框 -->
+  <dialog id="editDialog" class="modal" aria-label="編輯 API Key">
+    <form id="editForm" novalidate>
+      <h3 id="editDialogTitle">編輯 API Key</h3>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label for="editName">名稱</label>
+        </div>
+        <input type="text" id="editName" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label>額度（剩餘上限）</label>
+        </div>
+        <div class="seg-row">
+          <label class="radio-pill">
+            <input type="radio" name="editQuotaMode" id="editQuotaLimited" value="limited" />
+            <span>有限額度</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="editQuotaMode" id="editQuotaUnlimited" value="unlimited" />
+            <span>無上限</span>
+          </label>
+        </div>
+        <div class="amount-input">
+          <span class="unit">US$</span>
+          <input type="number" id="editQuotaUsd" min="0" step="0.01" aria-label="剩餘額度上限（美元）" />
+          <span class="muted-text">／剩餘上限</span>
+        </div>
+        <p class="hint-text">修改額度會直接覆寫現時的剩餘額度；已用額度不會變。</p>
+      </div>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label>到期時間</label>
+          <span id="editCurrentExpiry" class="muted-text"></span>
+        </div>
+        <div class="seg-row">
+          <label class="radio-pill">
+            <input type="radio" name="editExpireMode" id="editExpireKeep" value="keep" checked />
+            <span>保持不變</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="editExpireMode" id="editExpireNever" value="never" />
+            <span>永不過期</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="editExpireMode" id="editExpireDays" value="days" />
+            <span>N 日後到期</span>
+          </label>
+        </div>
+        <div class="amount-input">
+          <input type="number" id="editExpireDaysInput" value="30" min="1" max="3650" step="1" disabled aria-label="有效天數" />
+          <span class="unit">日後到期</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label for="editModels">限定可用模型（選填）</label>
+        </div>
+        <input type="text" id="editModels" placeholder="逗號分隔；留空＝不限" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label for="editSubnet">IP 白名單（選填）</label>
+        </div>
+        <input type="text" id="editSubnet" placeholder="逗號分隔 IP／CIDR；留空＝不限" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <p id="editError" class="modal-error" role="alert"></p>
+
+      <div class="modal-actions">
+        <button type="button" id="editCancelBtn" class="btn btn-secondary">取消</button>
+        <button type="submit" id="editSaveBtn" class="btn btn-primary">儲存變更</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 通用確認對話框 -->
+  <dialog id="confirmDialog" class="modal" aria-label="確認操作">
+    <h3 id="confirmTitle">確認</h3>
+    <p id="confirmMessage" class="modal-message"></p>
+    <div class="modal-actions">
+      <button type="button" id="confirmCancelBtn" class="btn btn-secondary">取消</button>
+      <button type="button" id="confirmOkBtn" class="btn btn-primary">確定</button>
+    </div>
+  </dialog>
+
+  <script src="keys.js"></script>
+</body>
+</html>
