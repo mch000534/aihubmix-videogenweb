@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIHubMix 多模態工作室 — 圖片與影片生成</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部標題與 API Key 設定列 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1>AIHubMix 創作台</h1>
+          <p class="subtitle">填入 API Key，選擇圖片或影片模型，輸入文字、圖片或聲音即可生成</p>
+        </div>
+      </div>
+
+      <div class="api-bar">
+        <div class="api-input-group">
+          <label for="apiKeyInput" class="sr-only">AIHubMix API Key</label>
+          <input
+            type="password"
+            id="apiKeyInput"
+            placeholder="貼上 AIHubMix API Key (sk-...)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="toggleKeyBtn" class="icon-btn" title="顯示或隱藏 API Key" aria-label="顯示或隱藏 API Key">
+            <svg id="eyeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+
+        <label class="remember-toggle" title="勾選後會將 API Key 儲存在此瀏覽器的 localStorage 中">
+          <input type="checkbox" id="rememberKeyCheckbox" checked />
+          <span>記住 Key</span>
+        </label>
+
+        <button type="button" id="loadModelsBtn" class="btn btn-secondary">
+          載入模型
+        </button>
+      </div>
+    </header>
+
+    <!-- 狀態提示條 -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- 主工作區：左輸入、右輸出 -->
+    <main class="workspace">
+      <!-- 左側：設定與多模態輸入 -->
+      <section class="panel control-panel" aria-label="生成設定與輸入">
+        <!-- 模式切換 -->
+        <div class="mode-switch" role="tablist" aria-label="選擇生成類型">
+          <button
+            type="button"
+            role="tab"
+            id="modeImageBtn"
+            class="mode-tab active"
+            aria-selected="true"
+            data-mode="image"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            圖片生成
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="modeVideoBtn"
+            class="mode-tab"
+            aria-selected="false"
+            data-mode="video"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="23 7 16 12 23 17 23 7"></polygon>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+            影片生成
+          </button>
+        </div>
+
+        <!-- 模型選擇 -->
+        <div class="field-group">
+          <div class="field-header">
+            <label for="modelSelect">選擇模型</label>
+            <span id="modelCountBadge" class="badge">內建清單</span>
+          </div>
+          <input
+            type="text"
+            id="modelSearchInput"
+            class="search-input"
+            placeholder="搜尋模型名稱或 ID（例如 flux、seedream、veo、sora）..."
+          />
+          <select id="modelSelect" aria-label="選擇生成模型"></select>
+          <div class="custom-model-row">
+            <label class="inline-check">
+              <input type="checkbox" id="useCustomModelCheckbox" />
+              <span>手動輸入模型 ID</span>
+            </label>
+            <input
+              type="text"
+              id="customModelInput"
+              class="hidden"
+              placeholder="例如：black-forest-labs/flux.2-pro"
+            />
+          </div>
+          <div id="modelMeta" class="model-meta"></div>
+        </div>
+
+        <!-- 文字輸入 -->
+        <div class="field-group">
+          <div class="field-header">
+            <label for="promptInput">文字提示詞（Prompt）</label>
+            <button type="button" id="clearPromptBtn" class="text-btn">清空</button>
+          </div>
+          <textarea
+            id="promptInput"
+            rows="4"
+            placeholder="描述你想生成的畫面或動作，例如：黃昏下的澳門大三巴牌坊，霓虹燈剛亮起，電影感鏡頭緩緩推進..."
+          ></textarea>
+        </div>
+
+        <!-- 圖片輸入 -->
+        <div class="field-group">
+          <div class="field-header">
+            <label>圖片輸入（選填，可拖放或貼上 URL）</label>
+            <span id="imageCountLabel" class="muted-text">0 張</span>
+          </div>
+
+          <!-- 影片模式專用：圖片用途切換 -->
+          <div id="videoImageRoleRow" class="role-row hidden">
+            <span class="role-label">圖片用途：</span>
+            <label class="radio-pill">
+              <input type="radio" name="videoImageRole" value="frame_images" checked />
+              <span>首尾幀控制（frame_images）</span>
+            </label>
+            <label class="radio-pill">
+              <input type="radio" name="videoImageRole" value="input_references" />
+              <span>參考圖（input_references）</span>
+            </label>
+          </div>
+
+          <div id="imageDropZone" class="dropzone" tabindex="0">
+            <input type="file" id="imageFileInput" accept="image/*" multiple hidden />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span>點擊選擇或拖放圖片到這裡（PNG / JPG / WEBP）</span>
+          </div>
+
+          <div class="url-add-row">
+            <input type="url" id="imageUrlInput" placeholder="或貼上公開圖片網址 https://..." />
+            <button type="button" id="addImageUrlBtn" class="btn btn-secondary btn-sm">加入</button>
+          </div>
+
+          <div id="imagePreviewList" class="preview-grid"></div>
+        </div>
+
+        <!-- 聲音輸入 -->
+        <div class="field-group">
+          <div class="field-header">
+            <label>聲音輸入（選填，可上傳、錄音或貼上 URL）</label>
+            <button type="button" id="transcribeAudioBtn" class="text-btn hidden" title="使用 AIHubMix 語音轉文字（Whisper）將聲音轉成文字提示詞">
+              轉成文字提示詞
+            </button>
+          </div>
+
+          <div class="audio-actions">
+            <input type="file" id="audioFileInput" accept="audio/*" hidden />
+            <button type="button" id="uploadAudioBtn" class="btn btn-secondary btn-sm">
+              上傳音訊檔
+            </button>
+            <button type="button" id="recordAudioBtn" class="btn btn-secondary btn-sm">
+              開始錄音
+            </button>
+            <span id="recordStatus" class="muted-text"></span>
+          </div>
+
+          <div class="url-add-row">
+            <input type="url" id="audioUrlInput" placeholder="或貼上公開音訊網址 https://... (.mp3/.wav)" />
+            <button type="button" id="addAudioUrlBtn" class="btn btn-secondary btn-sm">加入</button>
+          </div>
+
+          <div id="audioPreviewList" class="audio-list"></div>
+          <p id="audioHint" class="hint-text">
+            提示：你可以上傳音訊、直接錄音，或貼上公開音訊 URL；按「轉成文字提示詞」可使用 AIHubMix Whisper 將聲音轉成文字。
+          </p>
+        </div>
+
+        <!-- 生成參數 -->
+        <div class="field-group">
+          <div class="field-header">
+            <label>生成參數</label>
+          </div>
+          <div id="paramsGrid" class="params-grid">
+            <div class="param-item" id="aspectRatioParam">
+              <label for="aspectRatioSelect">長寬比</label>
+              <select id="aspectRatioSelect"></select>
+            </div>
+            <div class="param-item" id="resolutionParam">
+              <label for="resolutionSelect">解析度</label>
+              <select id="resolutionSelect"></select>
+            </div>
+            <div class="param-item hidden" id="sizeParam">
+              <label for="sizeSelect">尺寸（size）</label>
+              <select id="sizeSelect"></select>
+              <input type="text" id="sizeInput" class="hidden" aria-label="自訂尺寸（size）" placeholder="例如 1024x1024（留空＝模型預設）" />
+            </div>
+            <div class="param-item" id="imageCountParam">
+              <label for="outputCountSelect">生成張數</label>
+              <select id="outputCountSelect"></select>
+            </div>
+            <div class="param-item hidden" id="videoDurationParam">
+              <label for="durationSelect">影片長度（秒）</label>
+              <select id="durationSelect"></select>
+            </div>
+            <div class="param-item param-full hidden" id="videoAudioParam">
+              <label class="inline-check">
+                <input type="checkbox" id="generateAudioCheckbox" />
+                <span>同時生成聲音（generate_audio，依模型支援）</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 生成按鈕 -->
+        <button type="button" id="generateBtn" class="btn btn-primary btn-generate">
+          開始生成
+        </button>
+
+        <p class="privacy-note">
+          API Key 僅儲存在你的瀏覽器本機，所有請求皆由瀏覽器直接發送至 <code>https://aihubmix.com</code>，不會經過任何第三方伺服器。首次使用前，請先到 AIHubMix 控制台的「非同步任務」頁面（console.aihubmix.com/async-tasks）為帳戶開啟非同步任務功能，否則圖片與影片生成會回傳 403。
+        </p>
+      </section>
+
+      <!-- 右側：輸出預覽與歷史紀錄 -->
+      <section class="panel output-panel" aria-label="生成結果與歷史紀錄">
+        <div class="panel-title-row">
+          <h2>生成結果</h2>
+          <div id="pollingActions" class="polling-actions hidden">
+            <button type="button" id="pollNowBtn" class="btn btn-secondary btn-sm">立即查詢</button>
+            <button type="button" id="stopPollBtn" class="btn btn-secondary btn-sm">停止等待</button>
+          </div>
+        </div>
+
+        <!-- 進度 / 空狀態 / 輸出區 -->
+        <div id="outputStage" class="output-stage">
+          <div class="empty-state">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <p>尚未生成內容</p>
+            <span>設定好模型與輸入後，按下「開始生成」即可在這裡查看結果。</span>
+          </div>
+        </div>
+
+        <!-- 歷史紀錄 -->
+        <div class="history-section">
+          <div class="panel-title-row">
+            <h3>生成紀錄（自動儲存於本機瀏覽器）</h3>
+            <button type="button" id="clearHistoryBtn" class="text-btn hidden">清空全部紀錄</button>
+          </div>
+          <div id="historyList" class="history-list">
+            <p class="muted-text">尚無生成紀錄</p>
+          </div>
+        </div>
+
+        <!-- 除錯資訊 -->
+        <details class="debug-panel">
+          <summary>API 請求與回應資訊（排查問題用）</summary>
+          <div class="debug-content">
+            <h4>最近一次請求內容（已隱藏 Key）</h4>
+            <pre id="debugRequest">尚無資料</pre>
+            <h4>最近一次回應內容</h4>
+            <pre id="debugResponse">尚無資料</pre>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <!-- 圖片放大預覽燈箱 -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="圖片放大預覽">
+    <button type="button" id="closeLightboxBtn" class="lightbox-close" aria-label="關閉預覽">✕</button>
+    <img id="lightboxImg" src="" alt="放大預覽圖片" />
+  </div>
+
+  <script src="models-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
