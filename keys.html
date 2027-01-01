@@ -9,7 +9,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- 頂部標題與系統訪問令牌設定列 -->
+    <!-- 頂部標題與管理金鑰設定列 -->
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -25,11 +25,11 @@
 
       <div class="api-bar">
         <div class="api-input-group">
-          <label for="accessTokenInput" class="sr-only">系統訪問令牌（Access Token）</label>
+          <label for="accessTokenInput" class="sr-only">管理金鑰（Management Key）</label>
           <input
             type="password"
             id="accessTokenInput"
-            placeholder="貼上系統訪問令牌（Access Token）"
+            placeholder="貼上管理金鑰（Management Key）"
             autocomplete="off"
             spellcheck="false"
           />
@@ -47,6 +47,7 @@
         </label>
 
         <button type="button" id="connectBtn" class="btn btn-secondary">驗證並載入</button>
+        <a class="tool-link" href="guide.html">使用說明</a>
         <a class="tool-link" href="index.html">← 生成工作室</a>
       </div>
     </header>
@@ -276,8 +277,8 @@
     </main>
 
     <p class="privacy-note">
-      系統訪問令牌只會儲存在你的瀏覽器本機，所有請求由瀏覽器直接發送至 <code>https://aihubmix.com</code>，不會經過任何第三方伺服器。
-      你可以到 <a href="https://aihubmix.com/setting" target="_blank" rel="noopener noreferrer">aihubmix.com/setting</a> 的「生成系統訪問令牌」取得令牌；完整 API Key 只會在建立成功時顯示一次，重新載入頁面後即無法再取回。
+      管理金鑰只會儲存在你的瀏覽器本機，所有請求由瀏覽器直接發送至 <code>https://aihubmix.com</code>，不會經過任何第三方伺服器。
+      未取得管理金鑰？請看 <a href="guide.html">使用說明</a>（到控制台的「開發工具」頁建立）；完整 API Key 只會在建立成功時顯示一次，重新載入頁面後即無法再取回。
     </p>
   </div>
 

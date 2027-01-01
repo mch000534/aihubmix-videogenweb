@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIHubMix 使用說明 — 管理金鑰、API Key 與非同步任務</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="guide.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>使用說明</h1>
+          <p class="subtitle">由儲值到生成：取得管理金鑰、建立 API Key、開啟「非同步任務」</p>
+        </div>
+      </div>
+
+      <div class="api-bar">
+        <a class="tool-link" href="keys.html">開發者工具（API Key 管理）</a>
+        <a class="tool-link" href="index.html">生成工作室</a>
+      </div>
+    </header>
+
+    <main class="guide-layout">
+      <!-- 目錄 -->
+      <nav class="panel guide-toc" aria-label="目錄">
+        <h2>目錄</h2>
+        <ol>
+          <li><a href="#step-topup">儲值（額度 &gt; 0）</a></li>
+          <li><a href="#step-mgmt-key">取得管理金鑰</a></li>
+          <li><a href="#step-api-key">建立 API Key（sk-…）</a></li>
+          <li><a href="#step-async">開啟「非同步任務」</a></li>
+          <li><a href="#faq">常見錯誤與排查</a></li>
+        </ol>
+      </nav>
+
+      <div class="guide-content">
+        <!-- 1. 儲值 -->
+        <section class="panel guide-step" id="step-topup">
+          <div class="guide-step-head">
+            <span class="step-index">1</span>
+            <h2>到 aihubmix.com 儲值（額度 &gt; 0）</h2>
+          </div>
+          <p>登入 <a href="https://aihubmix.com" target="_blank" rel="noopener noreferrer">aihubmix.com</a> 後，先為帳戶儲值，確保額度大於 0。</p>
+          <ul>
+            <li>餘額不足時，模型呼叫會回傳 <code>402 insufficient_quota</code>。</li>
+            <li>儲值後可以到控制台查看餘額；「開發者工具」連線後亦會在帳戶列顯示餘額與已用額度。</li>
+          </ul>
+          <div class="guide-link-row">
+            <a class="tool-link" href="https://aihubmix.com" target="_blank" rel="noopener noreferrer">前往 aihubmix.com 儲值 →</a>
+          </div>
+        </section>
+
+        <!-- 2. 管理金鑰 -->
+        <section class="panel guide-step" id="step-mgmt-key">
+          <div class="guide-step-head">
+            <span class="step-index">2</span>
+            <h2>取得「管理金鑰」（Management Key）</h2>
+          </div>
+          <p>
+            管理金鑰用來<strong>管理帳戶</strong>：批量建立／修改／刪除 API Key、查詢餘額與可用模型。
+            它<strong>不是</strong>呼叫模型用的憑證——呼叫模型要使用 <code>sk-</code> 開頭的 API Key（見下一步）。
+          </p>
+          <ol>
+            <li>登入控制台，開啟「開發工具」頁：<a class="guide-url" href="https://console.aihubmix.com/developer" target="_blank" rel="noopener noreferrer">https://console.aihubmix.com/developer</a></li>
+            <li>在「<strong>管理金鑰</strong>」區塊按建立，填寫用途名稱並選擇到期時間。</li>
+            <li>建立後<strong>立即複製</strong>完整金鑰並妥善保存——之後列表只會顯示掩碼，無法再查看完整值。</li>
+            <li>回到「開發者工具」頁，把金鑰貼到頂部欄位，按「驗證並載入」。</li>
+          </ol>
+          <div class="guide-callout info">
+            舊版入口：<a href="https://aihubmix.com/setting" target="_blank" rel="noopener noreferrer">aihubmix.com/setting</a> 的「生成系統訪問令牌」與現時的「管理金鑰」是同一樣東西，舊金鑰可以繼續用。
+          </div>
+          <p>建議按不同工具分開命名管理金鑰，方便日後單獨撤銷；如懷疑外洩，請盡快在控制台刪除並重新建立。</p>
+          <div class="guide-link-row">
+            <a class="tool-link" href="https://console.aihubmix.com/developer" target="_blank" rel="noopener noreferrer">前往控制台・開發工具 →</a>
+          </div>
+        </section>
+
+        <!-- 3. API Key -->
+        <section class="panel guide-step" id="step-api-key">
+          <div class="guide-step-head">
+            <span class="step-index">3</span>
+            <h2>到控制台建立 API Key（複製 <code>sk-...</code>）</h2>
+          </div>
+          <ol>
+            <li>開啟控制台 API Key 頁：<a class="guide-url" href="https://console.aihubmix.com/workspaces/default/keys" target="_blank" rel="noopener noreferrer">https://console.aihubmix.com/workspaces/default/keys</a></li>
+            <li>按「建立 API Key」，複製完整的 <code>sk-...</code>。</li>
+            <li>回到「生成工作室」，把 <code>sk-...</code> 貼到頂部「API Key」欄位，就可以生成圖片與影片。</li>
+          </ol>
+          <div class="guide-callout">
+            完整 API Key 只會在建立時顯示一次，重新載入頁面後無法再取回；如忘記了，請刪除舊 Key 再建立新的。
+          </div>
+          <p>亦可以用「開發者工具」<strong>批量建立 API Key</strong>，一次過設定每個 Key 的額度上限、到期日、限定模型與 IP 白名單，完成後記得即時複製或匯出（CSV／JSON／XLSX）。</p>
+          <div class="guide-link-row">
+            <a class="tool-link" href="https://console.aihubmix.com/workspaces/default/keys" target="_blank" rel="noopener noreferrer">前往控制台・API Keys →</a>
+            <a class="tool-link" href="keys.html">用開發者工具批量建立 →</a>
+          </div>
+        </section>
+
+        <!-- 4. 非同步任務 -->
+        <section class="panel guide-step" id="step-async">
+          <div class="guide-step-head">
+            <span class="step-index">4</span>
+            <h2>開啟「非同步任務」功能</h2>
+          </div>
+          <ol>
+            <li>開啟控制台「非同步任務」頁：<a class="guide-url" href="https://console.aihubmix.com/async-tasks" target="_blank" rel="noopener noreferrer">https://console.aihubmix.com/async-tasks</a></li>
+            <li>按頁面上的開啟按鈕，為目前帳戶開啟「非同步任務」功能。</li>
+          </ol>
+          <div class="guide-callout">
+            未開啟時，圖片同影片生成會回 <code>403 async_not_enabled</code>，工具會直接提示你返去上面頁面開啟。
+          </div>
+          <p>
+            想確認有冇開啟？可以到「開發者工具」按帳戶列的「非同步任務 →
+            檢查」，用一條 API Key 探測：工具會向影片端點發送一次「不存在模型」請求，<strong>不會建立任務、不會扣費</strong>；
+            未開啟會即時顯示「未開啟」並附上開啟連結。
+          </p>
+          <div class="guide-link-row">
+            <a class="tool-link" href="https://console.aihubmix.com/async-tasks" target="_blank" rel="noopener noreferrer">前往控制台・非同步任務 →</a>
+            <a class="tool-link" href="keys.html">用開發者工具檢查非同步任務 →</a>
+          </div>
+        </section>
+
+        <!-- 常見錯誤 -->
+        <section class="panel guide-step guide-faq" id="faq">
+          <div class="guide-step-head">
+            <span class="step-index">?</span>
+            <h2>常見錯誤與排查</h2>
+          </div>
+
+          <div class="faq-item">
+            <p class="faq-q"><span class="pill pill-danger">401</span> <code>authentication_failed</code>／API Key 無效</p>
+            <p class="faq-a">貼上的 <code>sk-...</code> API Key 無效或已刪除。請到控制台 API Key 頁重新複製或建立一條新的 Key。</p>
+          </div>
+          <div class="faq-item">
+            <p class="faq-q"><span class="pill pill-danger">401</span> 管理金鑰無效或已過期</p>
+            <p class="faq-a">「開發者工具」連線失敗時，請到控制台「開發工具」頁的「管理金鑰」重新建立憑證（舊版入口：aihubmix.com/setting 的「生成系統訪問令牌」）。</p>
+          </div>
+          <div class="faq-item">
+            <p class="faq-q"><span class="pill pill-warning">402</span> <code>insufficient_quota</code>／額度不足</p>
+            <p class="faq-a">帳戶餘額不足。請先到 <a href="https://aihubmix.com" target="_blank" rel="noopener noreferrer">aihubmix.com</a> 儲值，確保額度大於 0。</p>
+          </div>
+          <div class="faq-item">
+            <p class="faq-q"><span class="pill pill-warning">403</span> <code>async_not_enabled</code>／未開啟非同步任務</p>
+            <p class="faq-a">圖片同影片生成需要先開啟「非同步任務」。請到 <a href="https://console.aihubmix.com/async-tasks" target="_blank" rel="noopener noreferrer">console.aihubmix.com/async-tasks</a> 開啟後再試；亦可到「開發者工具」用「非同步任務 → 檢查」確認狀態。</p>
+          </div>
+          <div class="faq-item">
+            <p class="faq-q"><span class="pill pill-warning">403</span> <code>permission_denied</code>／無權存取</p>
+            <p class="faq-a">API Key 可能設定了模型限制或 IP 白名單，或帳戶本身權限不足。請到控制台檢查該 Key 的設定，或改用一條不限模型、不設 IP 限制的 Key。</p>
+          </div>
+          <div class="faq-item">
+            <p class="faq-q"><span class="pill">提示</span> 唔知邊條 Key 係管理金鑰、邊條係 API Key？</p>
+            <p class="faq-a">管理金鑰在控制台「開發工具 → 管理金鑰」建立，用於「開發者工具」管理帳戶；API Key 是 <code>sk-</code> 開頭，在「API Keys」頁或「開發者工具」批量建立，用於生成圖片／影片。兩者不能混用。</p>
+          </div>
+        </section>
+
+        <p class="privacy-note">
+          本頁只提供操作指引，不會收集任何資料。所有設定與請求都在你的瀏覽器與 aihubmix 官方網站之間直接完成；更多細節可參考官方文檔
+          <a href="https://docs.aihubmix.com" target="_blank" rel="noopener noreferrer">docs.aihubmix.com</a>。
+        </p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

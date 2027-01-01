@@ -319,7 +319,7 @@
 
     if (!res.ok) {
       if (res.status === 401 || res.status === 403) {
-        throw new ApiError(serverMessage || "令牌無效或權限不足，請重新生成系統訪問令牌", res.status);
+        throw new ApiError(serverMessage || "管理金鑰無效或權限不足，請重新建立管理金鑰", res.status);
       }
       throw new ApiError(serverMessage ? `${serverMessage}（HTTP ${res.status}）` : `HTTP ${res.status}`, res.status);
     }
@@ -353,7 +353,7 @@
     if (state.connectBusy) return;
     const token = sanitizeToken(el.accessTokenInput.value);
     if (!token) {
-      showStatus("請先貼上系統訪問令牌（Access Token），可到 aihubmix.com/setting 生成。", "warning");
+      showStatus("請先貼上管理金鑰（Management Key），可到控制台「開發工具」頁建立（詳見使用說明）。", "warning");
       el.accessTokenInput.focus();
       return;
     }
@@ -811,7 +811,7 @@
   async function onCreateBatchClick() {
     if (state.batch.running) return;
     if (!state.token) {
-      showStatus("請先貼上系統訪問令牌並按「驗證並載入」。", "warning");
+      showStatus("請先貼上管理金鑰並按「驗證並載入」。", "warning");
       el.accessTokenInput.focus();
       return;
     }
@@ -1296,7 +1296,7 @@
 
   function reloadManagement() {
     if (!state.connected) {
-      showStatus("請先輸入 Access Token 並按「驗證並載入」。", "warning");
+      showStatus("請先輸入管理金鑰並按「驗證並載入」。", "warning");
       return;
     }
     (async () => {
@@ -1330,7 +1330,7 @@
       const td = createEl(
         "td",
         "empty-cell",
-        state.connected ? (kw ? "找不到符合的 Key。" : "尚未建立任何 Key。") : "請先輸入 Access Token 並按「驗證並載入」。"
+        state.connected ? (kw ? "找不到符合的 Key。" : "尚未建立任何 Key。") : "請先輸入管理金鑰並按「驗證並載入」。"
       );
       td.colSpan = 8;
       tr.appendChild(td);

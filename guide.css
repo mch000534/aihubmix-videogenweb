@@ -1,0 +1,172 @@
+/* 使用說明頁（guide.html）專用樣式，配合 styles.css 使用 */
+
+.guide-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.guide-toc {
+  position: sticky;
+  top: 20px;
+  padding: 16px;
+}
+
+.guide-toc h2 {
+  margin: 0 0 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.guide-toc ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 0.86rem;
+}
+
+.guide-toc a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.guide-toc a:hover {
+  color: #9db8ff;
+  text-decoration: underline;
+}
+
+.guide-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.guide-step h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.guide-step-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.step-index {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #4f7cff, #7c5cff);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guide-step p {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.guide-step ul,
+.guide-step ol {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  font-size: 0.9rem;
+  line-height: 1.75;
+}
+
+.guide-step li + li {
+  margin-top: 2px;
+}
+
+.guide-step a:not(.tool-link):not(.btn) {
+  color: #7ea3ff;
+}
+
+.guide-url {
+  word-break: break-all;
+}
+
+.guide-callout {
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(210, 153, 34, 0.45);
+  background: rgba(210, 153, 34, 0.1);
+  color: #f6df9d;
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.guide-callout.info {
+  border-color: rgba(79, 124, 255, 0.45);
+  background: rgba(79, 124, 255, 0.1);
+  color: #cfe0ff;
+}
+
+.guide-callout a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.guide-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.guide-faq .faq-item {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.guide-faq .faq-item:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.guide-faq .faq-item:last-of-type {
+  padding-bottom: 0;
+}
+
+.faq-q {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.faq-a {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.65;
+}
+
+.faq-a a {
+  color: #7ea3ff;
+}
+
+@media (max-width: 860px) {
+  .guide-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .guide-toc {
+    position: static;
+  }
+}
