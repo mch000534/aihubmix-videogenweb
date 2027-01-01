@@ -60,6 +60,10 @@
       <span class="account-chip">餘額 <strong id="accountBalance">—</strong></span>
       <span class="account-chip">已用 <strong id="accountUsed">—</strong></span>
       <span class="account-chip">現有 Key <strong id="accountKeys">—</strong></span>
+      <span class="account-chip">
+        非同步任務 <strong id="asyncTaskStatus" class="async-status">未檢查</strong>
+        <button type="button" id="checkAsyncTaskBtn" class="text-btn" title="用 API Key 探測帳戶有否開啟「非同步任務」">檢查</button>
+      </span>
     </div>
 
     <main class="dev-workspace">
@@ -357,6 +361,48 @@
         <button type="submit" id="editSaveBtn" class="btn btn-primary">儲存變更</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- 檢查「非同步任務」開關 -->
+  <dialog id="asyncDialog" class="modal" aria-label="檢查非同步任務開關">
+    <h3>檢查「非同步任務」開關</h3>
+    <p class="modal-message">
+      圖片／影片生成需要帳戶開啟「非同步任務」功能。檢查會用一條 API Key（sk-…）向影片端點發送一次「不存在模型」探測請求：不會建立任務、不會扣費；帳戶未開啟時會即時回傳 403 async_not_enabled。
+    </p>
+
+    <div id="asyncQuickKeyRow" class="field-group hidden">
+      <div class="field-header">
+        <label for="asyncQuickKeySelect">用今次批量建立的 Key</label>
+      </div>
+      <select id="asyncQuickKeySelect"></select>
+    </div>
+
+    <div class="field-group">
+      <div class="field-header">
+        <label for="asyncApiKeyInput">API Key（sk-…）</label>
+      </div>
+      <input
+        type="password"
+        id="asyncApiKeyInput"
+        placeholder="貼上 API Key；只會用於今次檢查，不會儲存"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <p class="hint-text">建議用不限模型、不設 IP 白名單的 API Key；剛批量建立的 Key 符合這個條件。</p>
+    </div>
+
+    <p id="asyncError" class="modal-error" role="alert"></p>
+
+    <div id="asyncResult" class="async-result hidden">
+      <span id="asyncResultPill" class="pill"></span>
+      <p id="asyncResultText" class="async-result-text"></p>
+      <a id="asyncResultLink" class="tool-link hidden" href="https://console.aihubmix.com/async-tasks" target="_blank" rel="noopener noreferrer">前往控制台開啟非同步任務 →</a>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" id="asyncDialogCloseBtn" class="btn btn-secondary">關閉</button>
+      <button type="button" id="asyncCheckBtn" class="btn btn-primary">開始檢查</button>
+    </div>
   </dialog>
 
   <!-- 通用確認對話框 -->

@@ -60,6 +60,41 @@ input[type="number"]:disabled {
   font-weight: 600;
 }
 
+.account-chip .text-btn {
+  font-size: 0.76rem;
+}
+
+.async-status.is-on {
+  color: #7ee2a0;
+}
+
+.async-status.is-off {
+  color: #ff9ea1;
+}
+
+.async-status.is-unknown {
+  color: #f6df9d;
+}
+
+.async-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  margin-top: 8px;
+}
+
+.async-result-text {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
 /* 表單版面 */
 .dev-form .field-group {
   margin-bottom: 16px;
@@ -432,6 +467,23 @@ dialog.modal .field-group {
   margin: 8px 0 0;
   min-height: 1.1em;
   word-break: break-word;
+}
+
+.modal input[type="password"] {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.modal input[type="password"]:focus {
+  border-color: var(--border-focus);
 }
 
 .privacy-note a {

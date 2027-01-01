@@ -21,6 +21,8 @@
     reveal: new Set(),
     selected: new Set(),
     batchDeleting: false,
+    asyncStatus: "unchecked",
+    asyncCheckBusy: false,
     batch: {
       running: false,
       abort: false,
@@ -40,6 +42,20 @@
     accountBalance: document.getElementById("accountBalance"),
     accountUsed: document.getElementById("accountUsed"),
     accountKeys: document.getElementById("accountKeys"),
+    asyncTaskStatus: document.getElementById("asyncTaskStatus"),
+    checkAsyncTaskBtn: document.getElementById("checkAsyncTaskBtn"),
+
+    asyncDialog: document.getElementById("asyncDialog"),
+    asyncQuickKeyRow: document.getElementById("asyncQuickKeyRow"),
+    asyncQuickKeySelect: document.getElementById("asyncQuickKeySelect"),
+    asyncApiKeyInput: document.getElementById("asyncApiKeyInput"),
+    asyncError: document.getElementById("asyncError"),
+    asyncResult: document.getElementById("asyncResult"),
+    asyncResultPill: document.getElementById("asyncResultPill"),
+    asyncResultText: document.getElementById("asyncResultText"),
+    asyncResultLink: document.getElementById("asyncResultLink"),
+    asyncDialogCloseBtn: document.getElementById("asyncDialogCloseBtn"),
+    asyncCheckBtn: document.getElementById("asyncCheckBtn"),
 
     batchNameTemplate: document.getElementById("batchNameTemplate"),
     batchStart: document.getElementById("batchStart"),
@@ -353,6 +369,7 @@
       await loadAccount();
       await loadKeys(el.keySearchInput.value.trim());
       state.connected = true;
+      setAsyncTaskStatus("unchecked");
       renderAccountBar();
       if (el.rememberTokenCheckbox.checked) localStorage.setItem(TOKEN_STORAGE_KEY, token);
       else localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -380,6 +397,184 @@
     } catch (_) {
       /* 背景刷新失敗不影響主要操作結果 */
     }
+  }
+
+  // ---------- 檢查非同步任務開關 ----------
+
+  // 用不存在的模型名探測影片端點：影片任務固定非同步，請求必定先過「非同步任務」閘門；
+  // 未開啟回 403 async_not_enabled，已開啟則在模型驗證時回 404，兩種情況都不會建立任務或扣費。
+  const ASYNC_PROBE_MODEL = "__aihubmix_async_probe__";
+
+  function setAsyncTaskStatus(status, detail = "") {
+    state.asyncStatus = status;
+    const meta = {
+      unchecked: ["未檢查", ""],
+      checking: ["檢查中…", ""],
+      enabled: ["已開啟", "is-on"],
+      disabled: ["未開啟", "is-off"],
+      unknown: ["未能確定", "is-unknown"],
+    };
+    const [label, cls] = meta[status] || meta.unchecked;
+    el.asyncTaskStatus.textContent = label;
+    el.asyncTaskStatus.className = `async-status${cls ? ` ${cls}` : ""}`;
+    el.asyncTaskStatus.title =
+      detail || (status === "unchecked" ? "撳「檢查」用 API Key 探測帳戶有否開啟非同步任務" : "");
+  }
+
+  function openAsyncDialog() {
+    el.asyncError.textContent = "";
+    el.asyncQuickKeySelect.replaceChildren();
+
+    const keysWithFull = state.batch.items.filter((item) => item.status === "success" && item.fullKey);
+    el.asyncQuickKeyRow.classList.toggle("hidden", keysWithFull.length === 0);
+    if (keysWithFull.length > 0) {
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = `選擇今次建立的 Key（共 ${keysWithFull.length} 個）`;
+      el.asyncQuickKeySelect.appendChild(placeholder);
+      for (const item of keysWithFull) {
+        const option = document.createElement("option");
+        option.value = item.fullKey;
+        option.textContent = `${item.name}（${maskKey(item.fullKey)}）`;
+        el.asyncQuickKeySelect.appendChild(option);
+      }
+    }
+
+    el.asyncResult.classList.add("hidden");
+    el.asyncDialog.showModal();
+    el.asyncApiKeyInput.focus();
+  }
+
+  function onAsyncQuickKeyChange() {
+    const selectedKey = el.asyncQuickKeySelect.value;
+    if (selectedKey) el.asyncApiKeyInput.value = selectedKey;
+  }
+
+  async function probeAsyncTaskStatus(apiKey) {
+    let res;
+    try {
+      res = await fetch(`${API_BASE}/ai/v1/videos`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ model: ASYNC_PROBE_MODEL, prompt: "async task capability probe", duration: 5 }),
+      });
+    } catch (err) {
+      throw new Error(`網絡連線失敗（${err.message}）`);
+    }
+
+    const raw = await res.text();
+    let json = null;
+    try {
+      json = raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      json = null;
+    }
+    const errObj = json && typeof json.error === "object" && json.error ? json.error : {};
+    const code = typeof errObj.code === "string" ? errObj.code : "";
+    const message =
+      (typeof errObj.message === "string" && errObj.message) ||
+      (json && typeof json.message === "string" && json.message) ||
+      "";
+
+    if (res.status === 403 && (code === "async_not_enabled" || /asynchronous tasks are not enabled/i.test(message))) {
+      return { status: "disabled", code, http: res.status, message };
+    }
+    if (res.status === 401 || code === "authentication_failed") {
+      throw new Error("API Key 無效（HTTP 401）。請確認貼上的是有效的 sk- Key。");
+    }
+    if (res.status === 402) {
+      return { status: "unknown", code, http: res.status, message, detail: "帳戶額度不足（HTTP 402），未能完成探測。" };
+    }
+    if (res.status === 403) {
+      return {
+        status: "unknown",
+        code,
+        http: res.status,
+        message,
+        detail: `API Key 被拒絕（HTTP 403${code ? ` ${code}` : ""}）。可能受模型限制或 IP 白名單限制；請改用不限模型、不設 IP 限制的 Key 再試。`,
+      };
+    }
+    if (res.status === 429) {
+      return { status: "unknown", code, http: res.status, message, detail: "請求太頻繁（HTTP 429），請稍後再試。" };
+    }
+    if (res.ok || res.status === 400 || res.status === 404 || res.status === 422) {
+      return {
+        status: "enabled",
+        code,
+        http: res.status,
+        message,
+        detail: res.ok
+          ? "探測請求已受理，帳戶已開啟非同步任務。"
+          : `伺服器已通過非同步任務檢查（之後因探測用模型不存在而回 HTTP ${res.status}${code ? ` ${code}` : ""}，屬預期）。`,
+      };
+    }
+    return {
+      status: "unknown",
+      code,
+      http: res.status,
+      message,
+      detail: `伺服器回應 HTTP ${res.status}${code ? ` ${code}` : ""}，未能判斷。`,
+    };
+  }
+
+  function renderAsyncResult(outcome) {
+    el.asyncResult.classList.remove("hidden");
+    const pill = el.asyncResultPill;
+    const text = el.asyncResultText;
+    const link = el.asyncResultLink;
+    if (outcome.status === "enabled") {
+      pill.className = "pill pill-success";
+      pill.textContent = "已開啟";
+      text.textContent = outcome.detail;
+      link.classList.add("hidden");
+    } else if (outcome.status === "disabled") {
+      pill.className = "pill pill-danger";
+      pill.textContent = "未開啟";
+      text.textContent =
+        "帳戶尚未開啟「非同步任務」，圖片與影片生成會回傳 403 async_not_enabled。請到控制台開啟後再重新檢查。";
+      link.classList.remove("hidden");
+    } else {
+      pill.className = "pill pill-warning";
+      pill.textContent = "未能確定";
+      text.textContent = `${outcome.detail || "未能判斷。"}${outcome.message ? `（伺服器訊息：${outcome.message}）` : ""}`;
+      link.classList.add("hidden");
+    }
+  }
+
+  async function onAsyncCheckClick() {
+    if (state.asyncCheckBusy) return;
+    const apiKey = el.asyncApiKeyInput.value.trim().replace(/^bearer\s+/i, "").trim();
+    if (!apiKey) {
+      el.asyncError.textContent = "請貼上 API Key（sk-…）。";
+      el.asyncApiKeyInput.focus();
+      return;
+    }
+
+    const previousStatus = state.asyncStatus === "checking" ? "unchecked" : state.asyncStatus;
+    state.asyncCheckBusy = true;
+    el.asyncError.textContent = "";
+    el.asyncCheckBtn.disabled = true;
+    el.asyncCheckBtn.textContent = "檢查中…";
+    setAsyncTaskStatus("checking");
+
+    let outcome = null;
+    try {
+      outcome = await probeAsyncTaskStatus(apiKey);
+    } catch (err) {
+      el.asyncError.textContent = `檢查失敗：${err.message}`;
+      setAsyncTaskStatus(previousStatus);
+    }
+    state.asyncCheckBusy = false;
+    el.asyncCheckBtn.disabled = false;
+    el.asyncCheckBtn.textContent = "開始檢查";
+    if (!outcome) return;
+
+    renderAsyncResult(outcome);
+    setAsyncTaskStatus(outcome.status, outcome.detail || "");
   }
 
   // ---------- 批量建立：表單 ----------
@@ -1595,6 +1790,21 @@
         clearTimeout(searchTimer);
         reloadKeysSafe(el.keySearchInput.value.trim());
       }
+    });
+
+    // 非同步任務開關檢查
+    el.checkAsyncTaskBtn.addEventListener("click", openAsyncDialog);
+    el.asyncDialogCloseBtn.addEventListener("click", () => el.asyncDialog.close());
+    el.asyncCheckBtn.addEventListener("click", onAsyncCheckClick);
+    el.asyncQuickKeySelect.addEventListener("change", onAsyncQuickKeyChange);
+    el.asyncApiKeyInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        onAsyncCheckClick();
+      }
+    });
+    el.asyncDialog.addEventListener("close", () => {
+      el.asyncApiKeyInput.value = "";
     });
 
     // 編輯對話框
